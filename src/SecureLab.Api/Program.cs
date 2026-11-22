@@ -4,6 +4,8 @@ using Scalar.AspNetCore;
 using SecureLab.Api.Application.Incidents;
 using SecureLab.Api.Data;
 using SecureLab.Api.Presentation.Endpoints;
+using Microsoft.AspNetCore.Antiforgery;
+using SecureLab.Api.Security;
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
@@ -23,6 +25,11 @@ builder.Services.AddScoped<IncidentQueries>();
 builder.Services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, SecureLab.Api.Application.Incidents.IncidentAuthorizationHandler>();
 
 builder.AddLab03Identity();
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-CSRF-TOKEN";
+    options.Cookie.Name = "securelab-antiforgery";
+});
 if (builder.Environment.IsDevelopment())
 {
     builder.Services.AddCors(options =>
@@ -47,21 +54,27 @@ if (resetRequested)
     return;
 }
 
-app.UseExceptionHandler();
-app.UseStatusCodePages();
-
 app.Use(async (context, next) =>
 {
-    context.Response.Headers.XContentTypeOptions = "nosniff";
-    context.Response.Headers.Append("Referrer-Policy", "no-referrer");
-    if (!(app.Environment.IsDevelopment()
-          && context.Request.Path.StartsWithSegments("/scalar")))
+    var skipCsp = app.Environment.IsDevelopment()
+        && context.Request.Path.StartsWithSegments("/scalar");
+    context.Response.OnStarting(() =>
     {
-        context.Response.Headers["Content-Security-Policy"] =
-            "default-src 'self'; frame-ancestors 'none'";
-    }
+        var headers = context.Response.Headers;
+        headers.XContentTypeOptions = "nosniff";
+        headers["Referrer-Policy"] = "no-referrer";
+        if (!skipCsp)
+        {
+            headers["Content-Security-Policy"] =
+                "default-src 'self'; frame-ancestors 'none'";
+        }
+        return Task.CompletedTask;
+    });
     await next(context);
 });
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment())
 {
@@ -93,6 +106,11 @@ app.MapGet("/health", async (SecureLabDbContext dbContext, CancellationToken can
 
 app.MapIncidentEndpoints();
 app.MapLab03Identity();
+app.MapGet("/api/auth/csrf-token", (IAntiforgery antiforgery, HttpContext http) =>
+{
+    var tokens = antiforgery.GetAndStoreTokens(http);
+    return Results.Ok(new { token = tokens.RequestToken });
+}).RequireAuthorization();
 app.MapLab02Endpoints();
 app.MapFallbackToFile("index.html");
 

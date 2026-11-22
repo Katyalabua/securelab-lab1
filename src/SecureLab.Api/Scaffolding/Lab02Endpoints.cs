@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using SecureLab.Api.Data;
 using SecureLab.Api.Data.Entities;
 using System.Security.Claims;
+using SecureLab.Api.Security;
 
 namespace SecureLab.Api.Scaffolding;
 
@@ -44,8 +45,8 @@ public static class Lab02Endpoints
             var rows = await ordered.Take(50).ToListAsync(ct);
             return Results.Ok(rows.Select(row => new IncidentSearchItem(
                 row.Id, row.Title, row.Description,
-                row.Severity.ToString(), row.Status.ToString(), row.CreatedAtUtc)));
-        });
+                                row.Severity.ToString(), row.Status.ToString(), row.CreatedAtUtc)));
+        }).RequireAuthorization();
 
         app.MapPost("/api/incidents", async (CreateIncidentRequest request, HttpContext httpContext, SecureLabDbContext db, CancellationToken ct) =>
         {
@@ -126,7 +127,8 @@ public static class Lab02Endpoints
                     incident.Id, incident.Title, incident.Severity.ToString(),
                     incident.Status.ToString(), incident.OccurredAtUtc,
                     incident.CreatedAtUtc, incident.UpdatedAtUtc));
-        }).RequireAuthorization();
+        }).RequireAuthorization()
+        .AddEndpointFilter<AntiforgeryFilter>();
     }
 
     // Екранування спецсимволів LIKE: спочатку \, потім _ і %.

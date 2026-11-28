@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
@@ -165,6 +165,39 @@ public sealed class AuthorizationTests(SecureLabApiFactory factory)
         {
             using var _ = await alice.SendWithCsrfAsync(HttpMethod.Delete, $"/api/incidents/{id}");
         }
+    }
+    [Fact] // REG-CSRF-01
+    public async Task Csrf_Triage_RequiresTokenPair_AndKeepsStateOnRefusal()
+    {
+        var alice = await Login("alice");
+        var morgan = await Login("morgan");
+        var id = await CreateAsync(alice, "REG-CSRF-01");
+        try
+        {
+            using var noToken = await morgan.PostAsync($"/api/incidents/{id}/triage", null);
+            Assert.Equal(HttpStatusCode.BadRequest, noToken.StatusCode);
+            await AssertStatusAsync(morgan, id, "New");
+
+            using var bad = new HttpRequestMessage(HttpMethod.Post, $"/api/incidents/{id}/triage");
+            bad.Headers.Add(CookieClient.CsrfHeader, "invalid-token");
+            using var invalid = await morgan.SendAsync(bad);
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+            await AssertStatusAsync(morgan, id, "New");
+
+            using var ok = await morgan.SendWithCsrfAsync(HttpMethod.Post, $"/api/incidents/{id}/triage");
+            Assert.Equal(HttpStatusCode.NoContent, ok.StatusCode);
+            await AssertStatusAsync(morgan, id, "Triaged");
+        }
+        finally
+        {
+            using var _ = await alice.SendWithCsrfAsync(HttpMethod.Delete, $"/api/incidents/{id}");
+        }
+    }
+
+    private static async Task AssertStatusAsync(HttpClient client, Guid id, string expected)
+    {
+        var body = await client.GetFromJsonAsync<JsonObject>($"/api/incidents/{id}");
+        Assert.Equal(expected, body!["status"]!.GetValue<string>());
     }
 
     [Fact] // A-08a

@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
@@ -31,7 +31,7 @@ public sealed class AuthorizationTests(SecureLabApiFactory factory)
 
     private static async Task<Guid> CreateAsync(HttpClient client, string title)
     {
-        using var response = await client.PostAsJsonAsync("/api/incidents", NewIncident(title));
+        using var response = await client.SendWithCsrfAsync(HttpMethod.Post, "/api/incidents", NewIncident(title));
         response.EnsureSuccessStatusCode();
         var body = await response.Content.ReadFromJsonAsync<JsonObject>();
         return Guid.Parse(body!["id"]!.GetValue<string>());
@@ -82,7 +82,7 @@ public sealed class AuthorizationTests(SecureLabApiFactory factory)
         var bob = await Login("bob");
         var before = await bob.GetFromJsonAsync<JsonObject>($"/api/incidents/{DbSeeder.BobIncidentId}");
 
-        using var response = await alice.PutAsJsonAsync(
+        using var response = await alice.SendWithCsrfAsync(HttpMethod.Put,
             $"/api/incidents/{DbSeeder.BobIncidentId}", NewIncident("ЗЛАМАНО"));
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
 
@@ -95,7 +95,7 @@ public sealed class AuthorizationTests(SecureLabApiFactory factory)
     {
         var alice = await Login("alice");
         var bob = await Login("bob");
-        using var response = await alice.DeleteAsync($"/api/incidents/{DbSeeder.BobIncidentId}");
+        using var response = await alice.SendWithCsrfAsync(HttpMethod.Delete, $"/api/incidents/{DbSeeder.BobIncidentId}");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
 
         using var still = await bob.GetAsync($"/api/incidents/{DbSeeder.BobIncidentId}");
@@ -110,14 +110,14 @@ public sealed class AuthorizationTests(SecureLabApiFactory factory)
         var id = await CreateAsync(alice, "A-04 analyst");
         try
         {
-            using var response = await morgan.PutAsJsonAsync($"/api/incidents/{id}", NewIncident("ЗЛАМАНО"));
+            using var response = await morgan.SendWithCsrfAsync(HttpMethod.Put, $"/api/incidents/{id}", NewIncident("ЗЛАМАНО"));
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
             var after = await alice.GetFromJsonAsync<JsonObject>($"/api/incidents/{id}");
             Assert.Equal("A-04 analyst", after!["title"]!.GetValue<string>());
         }
         finally
         {
-            using var _ = await alice.DeleteAsync($"/api/incidents/{id}");
+            using var _ = await alice.SendWithCsrfAsync(HttpMethod.Delete, $"/api/incidents/{id}");
         }
     }
 
@@ -137,14 +137,14 @@ public sealed class AuthorizationTests(SecureLabApiFactory factory)
         var id = await CreateAsync(alice, "A-06");
         try
         {
-            using var response = await alice.PostAsync($"/api/incidents/{id}/triage", null);
+            using var response = await alice.SendWithCsrfAsync(HttpMethod.Post, $"/api/incidents/{id}/triage");
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
             var after = await alice.GetFromJsonAsync<JsonObject>($"/api/incidents/{id}");
             Assert.Equal("New", after!["status"]!.GetValue<string>());
         }
         finally
         {
-            using var _ = await alice.DeleteAsync($"/api/incidents/{id}");
+            using var _ = await alice.SendWithCsrfAsync(HttpMethod.Delete, $"/api/incidents/{id}");
         }
     }
 
@@ -156,14 +156,14 @@ public sealed class AuthorizationTests(SecureLabApiFactory factory)
         var id = await CreateAsync(alice, "A-07");
         try
         {
-            using var response = await morgan.PostAsync($"/api/incidents/{id}/triage", null);
+            using var response = await morgan.SendWithCsrfAsync(HttpMethod.Post, $"/api/incidents/{id}/triage");
             Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
             var after = await morgan.GetFromJsonAsync<JsonObject>($"/api/incidents/{id}");
             Assert.Equal("Triaged", after!["status"]!.GetValue<string>());
         }
         finally
         {
-            using var _ = await alice.DeleteAsync($"/api/incidents/{id}");
+            using var _ = await alice.SendWithCsrfAsync(HttpMethod.Delete, $"/api/incidents/{id}");
         }
     }
 
@@ -175,7 +175,7 @@ public sealed class AuthorizationTests(SecureLabApiFactory factory)
         try
         {
             var before = await alice.GetFromJsonAsync<JsonObject>($"/api/incidents/{id}");
-            using var response = await alice.PutAsJsonAsync($"/api/incidents/{id}", new
+            using var response = await alice.SendWithCsrfAsync(HttpMethod.Put, $"/api/incidents/{id}", new
             {
                 title = "нова назва",
                 description = "d",
@@ -195,7 +195,7 @@ public sealed class AuthorizationTests(SecureLabApiFactory factory)
         }
         finally
         {
-            using var _ = await alice.DeleteAsync($"/api/incidents/{id}");
+            using var _ = await alice.SendWithCsrfAsync(HttpMethod.Delete, $"/api/incidents/{id}");
         }
     }
 

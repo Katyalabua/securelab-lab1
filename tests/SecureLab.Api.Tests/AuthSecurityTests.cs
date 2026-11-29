@@ -141,7 +141,7 @@ public sealed class AuthSecurityTests(SecureLabApiFactory factory) : IClassFixtu
     public async Task A04_Create_WithoutOwner_UsesPrincipalAsOwner()
     {
         using var client = await factory.LoginAsync("bob", Password);
-        using var response = await client.PostAsJsonAsync("/api/incidents", NewIncident(Unique("a04-")));
+        using var response = await client.SendWithCsrfAsync(HttpMethod.Post, "/api/incidents", NewIncident(Unique("a04-")));
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var id = await ReadIdAsync(response);
         Assert.Equal(DbSeeder.BobId, await GetOwnerAsync(id));
@@ -151,7 +151,7 @@ public sealed class AuthSecurityTests(SecureLabApiFactory factory) : IClassFixtu
     public async Task A05_Create_WithForgedOwner_KeepsPrincipalAsOwner()
     {
         using var client = await factory.LoginAsync("bob", Password);
-        using var response = await client.PostAsJsonAsync("/api/incidents",
+        using var response = await client.SendWithCsrfAsync(HttpMethod.Post, "/api/incidents",
             NewIncident(Unique("a05-"), forgedOwner: DbSeeder.AliceId));
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var id = await ReadIdAsync(response);
@@ -165,7 +165,7 @@ public sealed class AuthSecurityTests(SecureLabApiFactory factory) : IClassFixtu
         using (var before = await client.GetAsync("/api/me"))
             Assert.Equal(HttpStatusCode.OK, before.StatusCode);
 
-        using var logout = await client.PostAsync("/api/auth/logout", null);
+        using var logout = await client.SendWithCsrfAsync(HttpMethod.Post, "/api/auth/logout");
         Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
 
         using var after = await client.GetAsync("/api/me");

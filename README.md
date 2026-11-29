@@ -126,13 +126,73 @@ docs/                    карта архітектури, варіант, ма
 
 ## 7. Типові проблеми запуску
 
-| Ознака | Перевірка |
-|---|---|
-| `connection refused` до PostgreSQL | `docker compose ... ps`, порт `54329`, стан healthcheck |
-| SDK не знайдено | `dotnet --version` має повернути `10.0.302` у цій директорії |
-| порт API зайнятий | зупиніть інший процес на `5080` або задайте `ASPNETCORE_URLS` |
-| migration не застосовується | перевірте `ASPNETCORE_ENVIRONMENT=Development` і connection string |
-| змінили credentials у compose | узгоджено перевизначте `ConnectionStrings__SecureLab`; не записуйте реальне значення до Git |
+| Ознака                             | Перевірка                                                                                   |
+| ---------------------------------- | ------------------------------------------------------------------------------------------- |
+| `connection refused` до PostgreSQL | `docker compose ... ps`, порт `54329`, стан healthcheck                                     |
+| SDK не знайдено                    | `dotnet --version` має повернути `10.0.302` у цій директорії                                |
+| порт API зайнятий                  | зупиніть інший процес на `5080` або задайте `ASPNETCORE_URLS`                               |
+| migration не застосовується        | перевірте `ASPNETCORE_ENVIRONMENT=Development` і connection string                          |
+| змінили credentials у compose      | узгоджено перевизначте `ConnectionStrings__SecureLab`; не записуйте реальне значення до Git |
 
 Перед commit перегляньте `git status`, `git diff --staged` і переконайтеся, що
 до Git не потрапили `.env`, cookies, tokens, реальні passwords, dumps або logs.
+
+## ЛР 6. Перевірка безпеки (hardening review)
+
+Ця секція описує лише те, що потрібно для відтворення перевірок ЛР 6. Звіт і докази лежать у `docs/`:
+
+- `docs/threat-model.md`: межі огляду, активи, entry points, межі довіри;
+- `docs/security-review.md`: підсумковий security review;
+- `docs/findings/F-01-headers-on-500.md`: виправлена знахідка.
+
+### Передумови
+
+- .NET SDK `10.0.302` (див. `global.json`), Docker з `docker compose`, Git, вільні порти `5080` і `54329`.
+- Пароль навчальних облікових записів (alice, bob, morgan, admin) передається змінною середовища `SeedUsers__Password` **поза Git**. Її потрібно задати в тому самому терміналі, з якого запускаються reset, API і тести.
+
+PowerShell:
+
+```powershell
+$p = Read-Host -AsSecureString "SeedUsers__Password"
+$env:SeedUsers__Password = [System.Net.NetworkCredential]::new('', $p).Password
+```
+
+Bash:
+
+```bash
+read -rs SeedUsers__Password && export SeedUsers__Password
+```
+
+### Запуск і перевірка
+
+```bash
+docker compose --env-file infra/.env.example -f infra/compose.yaml up -d --wait
+dotnet run --project src/SecureLab.Api -- --reset-database
+dotnet test SecureLab.sln -c Release
+dotnet run --project src/SecureLab.Api
+```
+
+`--reset-database` працює лише в Development і повертає базу до відомого навчального стану; перед ним API має бути зупинений. Очікується `0` помилок у `dotnet test` (38 тестів). Для перевірки `GET /health` у PowerShell використовуйте `curl.exe`, а не `curl`.
+
+Щоб запустити окремий тест, наприклад REG-CSRF-01:
+
+```bash
+dotnet test SecureLab.sln -c Release --filter "FullyQualifiedName~Csrf_Triage"
+```
+
+### Antiforgery (захист від CSRF)
+
+Cookie-автентифіковані змінювальні маршрути (`POST /api/incidents`, `PUT` і `DELETE /api/incidents/{id}`, `POST /api/incidents/{id}/triage`, `POST /api/auth/logout`) вимагають токен у заголовку `X-CSRF-TOKEN`. Токен видає `GET /api/auth/csrf-token` після входу. Браузерний клієнт використовує `src/SecureLab.Api/Client/csrf.js` (`csrfFetch`). Запит без токена або з невалідним токеном отримує `400`, і стан ресурсу не змінюється. Анонімні `POST /api/auth/register` і `POST /api/auth/login` токена не вимагають.
+
+### Production-like запуск
+
+Для перевірки профілю Production використовуйте `--no-launch-profile` (інакше `launchSettings.json` перекриє змінну середовища) і передайте connection string змінною середовища:
+
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = "Production"
+$env:ASPNETCORE_URLS = "http://localhost:5080"
+$env:ConnectionStrings__SecureLab = "(ваш connection string)"
+dotnet run --project src/SecureLab.Api --no-launch-profile -c Release
+```
+
+У консолі має бути `Hosting environment: Production`. У цьому профілі `--reset-database` відмовляє, `/openapi/v1.json` повертає `404`, а `/scalar/v1` віддає SPA fallback клієнта. Після експерименту приберіть змінні (`Remove-Item Env:ASPNETCORE_ENVIRONMENT, Env:ASPNETCORE_URLS, Env:ConnectionStrings__SecureLab`) і поверніться до Development.

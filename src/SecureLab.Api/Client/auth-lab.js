@@ -5,7 +5,8 @@ function formData(form) {
 }
 
 function sendJson(method, url, body) {
-  return fetch(url, {
+  const send = (url === '/api/incidents' || url === '/api/auth/logout') ? csrfFetch : fetch;
+  return send(url, {
     method,
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined
@@ -46,6 +47,7 @@ $('login-form').addEventListener('submit', async (event) => {
   $('login-status').textContent = `Login: ${response.status}`;
   form.elements.password.value = '';
   await refreshProfile();
+  resetCsrf();
 });
 
 $('incident-form').addEventListener('submit', async (event) => {
@@ -69,4 +71,5 @@ $('logout-btn').addEventListener('click', async () => {
   $('logout-status').textContent = `Logout: ${response.status}`;
   clearProfile();
   await refreshProfile();   // очікуємо 401
+  resetCsrf();
 });

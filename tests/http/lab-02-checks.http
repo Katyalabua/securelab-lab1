@@ -142,3 +142,9 @@ GET {{api}}/api/incidents/search?sortBy=price
 
 ### T-04 буквальний знак %
 GET {{api}}/api/incidents/search?q=%25
+
+### Login Alice (search тепер вимагає входу)
+POST {{api}}/api/auth/login
+Content-Type: application/json
+
+{ "userName": "alice", "password": "{{seedPassword}}" }

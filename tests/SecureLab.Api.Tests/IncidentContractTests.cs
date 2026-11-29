@@ -25,7 +25,7 @@ public sealed class IncidentContractTests(SecureLabApiFactory factory) : IClassF
             occurredAtUtc = DateTimeOffset.UtcNow.AddMinutes(-10)
         };
 
-        using var response = await client.PostAsJsonAsync("/api/incidents", body);
+        using var response = await client.SendWithCsrfAsync(HttpMethod.Post, "/api/incidents", body);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
@@ -52,10 +52,10 @@ public sealed class IncidentContractTests(SecureLabApiFactory factory) : IClassF
 
         try
         {
-            using var first = await client.PostAsJsonAsync("/api/incidents", body);
+            using var first = await client.SendWithCsrfAsync(HttpMethod.Post, "/api/incidents", body);
             Assert.Equal(HttpStatusCode.Created, first.StatusCode);
 
-            using var second = await client.PostAsJsonAsync("/api/incidents", body);
+            using var second = await client.SendWithCsrfAsync(HttpMethod.Post, "/api/incidents", body);
             Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
             Assert.Equal("application/problem+json", second.Content.Headers.ContentType?.MediaType);
         }
